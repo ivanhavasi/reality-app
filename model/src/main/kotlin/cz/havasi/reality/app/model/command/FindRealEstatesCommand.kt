@@ -3,6 +3,7 @@ package cz.havasi.reality.app.model.command
 import cz.havasi.reality.app.model.BuildingType
 import cz.havasi.reality.app.model.TransactionType
 import cz.havasi.reality.app.model.util.Paging
+import java.time.OffsetDateTime
 
 public data class FindRealEstatesCommand(
     val searchString: String?,
@@ -15,4 +16,6 @@ public data class FindRealEstatesCommand(
     val paging: Paging,
     val subCategories: List<String> = emptyList(),
     val withCoordinates: Boolean = false,
+    // created or last updated (a duplicate from a new portal or a lower price) at or after this time
+    val updatedAfter: OffsetDateTime? = null,
 )

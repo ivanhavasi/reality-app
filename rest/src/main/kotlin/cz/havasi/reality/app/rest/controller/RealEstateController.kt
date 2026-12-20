@@ -29,6 +29,8 @@ import jakarta.ws.rs.Produces
 import jakarta.ws.rs.QueryParam
 import jakarta.ws.rs.core.MediaType
 import org.jboss.resteasy.reactive.RestResponse
+import java.time.OffsetDateTime
+import java.time.ZoneOffset.UTC
 
 @Path("/api/real-estates")
 @Produces(MediaType.APPLICATION_JSON)
@@ -78,7 +80,7 @@ internal open class RealEstateController(
         )
             .wrapToOk()
 
-    // same filters as findRealEstates, but only listings with coordinates and only the fields a map pin needs
+    // same filters as findRealEstates plus updatedWithin, but only listings with coordinates and only the fields a map pin needs
     @GET
     @Path("/map")
     @RolesAllowed(USER_ROLE)
@@ -93,6 +95,7 @@ internal open class RealEstateController(
         @DefaultValue("1000000000") @QueryParam("priceMax") priceMax: Int,
         @QueryParam("search") searchString: String? = null,
         @QueryParam("subCategory") subCategories: List<String>,
+        @QueryParam("updatedWithin") updatedWithin: String? = null,
     ): RestResponse<List<RealEstateMapPoint>> =
         realEstateService.findRealEstates(
             findCommand(
@@ -102,6 +105,7 @@ internal open class RealEstateController(
                     sortDirection = sortDirection.toSortDirection(),
                 ),
                 withCoordinates = true,
+                updatedAfter = updatedWithin?.toUpdatedAfter(),
             ),
         )
             .map { it.toMapPoint() }
@@ -141,6 +145,7 @@ internal open class RealEstateController(
         subCategories: List<String>,
         paging: Paging,
         withCoordinates: Boolean = false,
+        updatedAfter: OffsetDateTime? = null,
     ) = FindRealEstatesCommand(
         searchString,
         transaction.toTransactionType(),
@@ -152,6 +157,7 @@ internal open class RealEstateController(
         paging,
         subCategories,
         withCoordinates,
+        updatedAfter,
     )
 
     // an unfiltered land fetch can't be classified (Bezrealitky never reveals the subtype), and phase 1 scrapes building plots only
@@ -180,6 +186,18 @@ internal open class RealEstateController(
         "ASC" -> SortDirection.ASC
         "DESC" -> SortDirection.DESC
         else -> SortDirection.DESC
+    }
+
+    private fun String.toUpdatedAfter(): OffsetDateTime {
+        val now = OffsetDateTime.now(UTC)
+        return when (this) {
+            "DAY" -> now.minusDays(1)
+            "WEEK" -> now.minusWeeks(1)
+            "MONTH" -> now.minusMonths(1)
+            "HALF_YEAR" -> now.minusMonths(6)
+            "YEAR" -> now.minusYears(1)
+            else -> throw BadRequestException("Unknown updatedWithin $this")
+        }
     }
 
     private companion object {

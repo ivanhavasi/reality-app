@@ -266,6 +266,7 @@ public class MongoClientApartmentRepository(
             filters.add(Filters.ne("locality.latitude", null))
             filters.add(Filters.ne("locality.longitude", null))
         }
+        updatedAfter?.let { filters.add(Filters.gte("updatedAt", it)) }
         return Filters.and(filters)
     }
 

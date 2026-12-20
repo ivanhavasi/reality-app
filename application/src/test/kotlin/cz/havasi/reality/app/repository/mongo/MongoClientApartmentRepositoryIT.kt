@@ -118,6 +118,33 @@ internal class MongoClientApartmentRepositoryIT : AbstractIT() {
     }
 
     @Test
+    fun `findAll updatedAfter keeps listings created or updated since then`() = runTest {
+        val old = OffsetDateTime.now(UTC).minusDays(30)
+        val entity = { id: String, updatedAt: OffsetDateTime ->
+            APARTMENT_ENTITY.copy(_id = ObjectId.get(), externalId = id, fingerprint = id, createdAt = old, updatedAt = updatedAt)
+        }
+        apartmentCollection.insertOne(entity("stale", old)).awaitSuspending()
+        apartmentCollection.insertOne(entity("updated", OffsetDateTime.now(UTC).minusHours(1))).awaitSuspending()
+        apartmentRepository.save(APARTMENT)
+        val command = FindRealEstatesCommand(
+            searchString = null,
+            transactionType = APARTMENT.transactionType,
+            buildingType = APARTMENT.mainCategory,
+            sizeMin = 0,
+            sizeMax = 1_000_000,
+            priceMin = 0,
+            priceMax = 1_000_000_000,
+            paging = Paging(),
+        )
+
+        val all = apartmentRepository.findAll(command)
+        val lastWeek = apartmentRepository.findAll(command.copy(updatedAfter = OffsetDateTime.now(UTC).minusDays(7)))
+
+        assertEquals(3, all.size)
+        assertEquals(setOf("updated", APARTMENT.id), lastWeek.map { it.id }.toSet())
+    }
+
+    @Test
     fun `findWithoutCoordinates returns listings with a street but no coordinates`() = runTest {
         val unlocated = APARTMENT.copy(
             id = "65b9a3f5e1b2a3456789abcf",
