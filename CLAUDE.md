@@ -92,6 +92,7 @@ The application follows **hexagonal architecture** with clear separation between
 
 **Notification System**: Event-driven architecture:
 - When new apartments are saved, `UserNotificationService` finds matching user filters
+- `NotificationFilter.area` (optional circle: center, `radiusInMeters` 100-20 000, validated in `UserController`) is checked in Kotlin after the Mongo query, by straight-line distance. A listing without coordinates matches unless `includeWithoutLocation` is false (null = true); iDNES positions are only street-level. A listing first stored without coordinates is checked again with the copy's coordinates when a copy from a new portal or a cheaper one is kept
 - Handlers: `EmailNotificationEventHandler`, `DiscordWebhookNotificationEventHandler`, `WebhookNotificationEventHandler`
 - Sent notifications are recorded via `SentNotificationRepository` (for history only; it is not consulted before sending)
 

@@ -5,6 +5,7 @@ import cz.havasi.reality.app.rest.controller.util.wrapToNoContent
 import cz.havasi.reality.app.rest.controller.util.wrapToOk
 import cz.havasi.reality.app.rest.security.RequireUserMatch
 import cz.havasi.reality.app.model.Notification
+import cz.havasi.reality.app.model.NotificationArea
 import cz.havasi.reality.app.model.SentNotification
 import cz.havasi.reality.app.model.User
 import cz.havasi.reality.app.model.command.AddNotificationCommand
@@ -59,10 +60,23 @@ internal open class UserController(
     open suspend fun addUserNotification(
         @PathParam("userId") userId: String,
         addNotificationCommand: AddNotificationCommand,
-    ): RestResponse<ResponseId> =
-        userNotificationService
+    ): RestResponse<ResponseId> {
+        addNotificationCommand.filter.area?.validate()
+        return userNotificationService
             .addUserNotification(AddUserNotificationCommand(userId, addNotificationCommand))
             .let { ResponseId(it).wrapToOk() }
+    }
+
+    private fun NotificationArea.validate() {
+        if (latitude !in -90.0..90.0 || longitude !in -180.0..180.0) {
+            throw BadRequestException("Area center $latitude, $longitude is not a valid coordinate")
+        }
+        if (radiusInMeters !in MIN_AREA_RADIUS_IN_METERS..MAX_AREA_RADIUS_IN_METERS) {
+            throw BadRequestException(
+                "Area radius must be between $MIN_AREA_RADIUS_IN_METERS and $MAX_AREA_RADIUS_IN_METERS meters",
+            )
+        }
+    }
 
     @GET
     @RequireUserMatch
@@ -153,3 +167,6 @@ internal open class UserController(
         },
     )
 }
+
+private const val MIN_AREA_RADIUS_IN_METERS = 100
+private const val MAX_AREA_RADIUS_IN_METERS = 20_000

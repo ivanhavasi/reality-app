@@ -6,6 +6,7 @@ import cz.havasi.reality.app.model.command.FindUserNotificationsForFilterCommand
 import cz.havasi.reality.app.model.command.UpdateUserNotificationCommand
 import cz.havasi.reality.app.model.event.HandleNotificationsEvent
 import cz.havasi.reality.app.service.repository.UserNotificationRepository
+import cz.havasi.reality.app.service.util.distanceInMetersTo
 import io.quarkus.logging.Log
 import jakarta.enterprise.context.ApplicationScoped
 import jakarta.enterprise.event.Event
@@ -54,6 +55,7 @@ public class UserNotificationService(
 
     private suspend fun Apartment.getValidUserNotifications() =
         userNotificationRepository.findUserNotificationsForFilter(toFilterCommand())
+            .filter { it.filter.area.covers(this) }
             .also {
                 Log.info("Found ${it.size} notifications for apartment ${this.id}")
             }
@@ -83,6 +85,19 @@ public class UserNotificationService(
         if (discordNotifications.isNotEmpty()) {
             discordWebhookNotificationSender.fire(HandleNotificationsEvent(apartment, discordNotifications))
         }
+    }
+
+    // listings without coordinates (mostly iDNES without a street) can't be placed, so the alert decides
+    private fun NotificationArea?.covers(apartment: Apartment): Boolean {
+        if (this == null) {
+            return true
+        }
+        val latitude = apartment.locality.latitude
+        val longitude = apartment.locality.longitude
+        if (latitude == null || longitude == null) {
+            return includeWithoutLocation != false
+        }
+        return Coordinates(this.latitude, this.longitude).distanceInMetersTo(Coordinates(latitude, longitude)) <= radiusInMeters
     }
 
     private fun Apartment.toFilterCommand() =

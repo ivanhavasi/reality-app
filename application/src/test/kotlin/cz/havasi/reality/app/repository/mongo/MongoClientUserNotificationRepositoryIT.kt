@@ -1,8 +1,10 @@
 package cz.havasi.reality.app.repository.mongo
 
 import com.mongodb.client.model.Filters
+import com.mongodb.client.model.Updates
 import cz.havasi.reality.app.model.BuildingType
 import cz.havasi.reality.app.model.FilterRange
+import cz.havasi.reality.app.model.NotificationArea
 import cz.havasi.reality.app.model.NotificationFilter
 import cz.havasi.reality.app.model.TransactionType
 import cz.havasi.reality.app.model.command.AddUserNotificationCommand
@@ -21,6 +23,7 @@ import org.bson.types.ObjectId
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
@@ -48,6 +51,7 @@ internal class MongoClientUserNotificationRepositoryIT {
         buildingType: BuildingType,
         subTypes: List<String>?,
         owner: String = userId,
+        area: NotificationArea? = null,
     ): String =
         userNotificationRepository.addUserNotification(
             AddUserNotificationCommand(
@@ -60,6 +64,7 @@ internal class MongoClientUserNotificationRepositoryIT {
                         size = FilterRange(500.0, 1_500.0),
                         price = FilterRange(null, 15_000_000),
                         subTypes = subTypes,
+                        area = area,
                     ),
                     email = "it@example.com",
                 ),
@@ -100,6 +105,27 @@ internal class MongoClientUserNotificationRepositoryIT {
         val id = addNotification(BuildingType.LAND, emptyList())
         addNotification(BuildingType.LAND, listOf("GARDEN"))
 
+        assertEquals(setOf(id), matchingIdsForPlot())
+    }
+
+    @Test
+    fun `area is stored and read back`() = runTest {
+        val area = NotificationArea(50.0928, 14.451, 1_500, includeWithoutLocation = false)
+        val id = addNotification(BuildingType.APARTMENT, listOf("2+kk"), area = area)
+
+        assertEquals(area, userNotificationRepository.getUserNotificationById(id).filter.area)
+    }
+
+    // every alert stored before areas existed
+    @Test
+    fun `notification stored without an area is read with none`() = runTest {
+        val id = addNotification(BuildingType.LAND, listOf("BUILDING_PLOT"))
+        mongoReactiveClient.getDatabase(TEST_DB_NAME)
+            .getCollection(NOTIFICATIONS, Document::class.java)
+            .updateOne(Filters.eq("_id", ObjectId(id)), Updates.unset("filter.area"))
+            .awaitSuspending()
+
+        assertNull(userNotificationRepository.getUserNotificationById(id).filter.area)
         assertEquals(setOf(id), matchingIdsForPlot())
     }
 
