@@ -7,10 +7,12 @@ import cz.havasi.reality.app.model.Coordinates
 import cz.havasi.reality.app.model.CurrencyType
 import cz.havasi.reality.app.model.DiscordWebhookNotification
 import cz.havasi.reality.app.model.EmailNotification
+import cz.havasi.reality.app.model.ListingLocation
 import cz.havasi.reality.app.model.Locality
 import cz.havasi.reality.app.model.MarketStatistics
 import cz.havasi.reality.app.model.Notification
 import cz.havasi.reality.app.model.NotificationFilter
+import cz.havasi.reality.app.model.PlaceCategory
 import cz.havasi.reality.app.model.StreetSegment
 import cz.havasi.reality.app.model.TransactionType
 import cz.havasi.reality.app.model.WebhookNotification
@@ -143,6 +145,7 @@ internal fun apartment(
 // mirrors the Mongo implementation: id OR fingerprint OR duplicates.id, newest first
 internal class FakeApartmentRepository : ApartmentRepository {
     val stored = mutableListOf<Apartment>()
+    val nearbyDistances = mutableMapOf<String, Map<PlaceCategory, Int>>()
 
     fun byId(id: String): Apartment? = stored.firstOrNull { it.id == id }
 
@@ -180,6 +183,19 @@ internal class FakeApartmentRepository : ApartmentRepository {
             }
             index >= 0
         }
+
+    override suspend fun findLocations(withoutDistancesOnly: Boolean): List<ListingLocation> =
+        stored
+            .filterNot { withoutDistancesOnly && it.id in nearbyDistances }
+            .mapNotNull { apartment ->
+                val latitude = apartment.locality.latitude ?: return@mapNotNull null
+                val longitude = apartment.locality.longitude ?: return@mapNotNull null
+                ListingLocation(apartment.id, Coordinates(latitude, longitude))
+            }
+
+    override suspend fun bulkUpdateNearbyDistances(distances: Map<String, Map<PlaceCategory, Int>>) {
+        nearbyDistances += distances
+    }
 
     override suspend fun findAll(command: FindRealEstatesCommand): List<Apartment> = stored.toList()
 
@@ -310,6 +326,8 @@ internal class RealEstateServiceFixture(
     streets: Map<String, List<StreetSegment>> = emptyMap(),
 ) {
     val repository = FakeApartmentRepository()
+    val places = FakePlaceRepository()
+    val distances = ListingDistanceService(repository, NearbyPlacesService(places))
     val geocoder = FakeGeocodingClient(streets)
     private val emailEvents = RecordingEvent<HandleNotificationsEvent<EmailNotification>>()
     val service = RealEstateService(
@@ -322,6 +340,7 @@ internal class RealEstateServiceFixture(
         ),
         realEstateProviders = providers.toMutableList(),
         addressLocator = AddressLocator(geocoder, FakeGeocodingCache()),
+        listingDistanceService = distances,
     )
 
     val notifiedIds: List<String> get() = emailEvents.fired.map { it.apartment.id }

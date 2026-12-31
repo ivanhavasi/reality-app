@@ -16,8 +16,10 @@ import cz.havasi.reality.app.model.AreaPrice
 import cz.havasi.reality.app.model.BuildingType
 import cz.havasi.reality.app.model.Coordinates
 import cz.havasi.reality.app.model.CurrencyType
+import cz.havasi.reality.app.model.ListingLocation
 import cz.havasi.reality.app.model.Locality
 import cz.havasi.reality.app.model.MarketStatistics
+import cz.havasi.reality.app.model.PlaceCategory
 import cz.havasi.reality.app.model.TransactionType
 import cz.havasi.reality.app.model.command.FindAreaPricesCommand
 import cz.havasi.reality.app.model.command.FindRealEstatesCommand
@@ -140,6 +142,57 @@ public class MongoClientApartmentRepository(
             Log.error("Error while updating locations of apartments: ${apartments.map { it.id }}", e)
             0
         }
+    }
+
+    override suspend fun findLocations(withoutDistancesOnly: Boolean): List<ListingLocation> {
+        val filters = mutableListOf(
+            Filters.ne("locality.latitude", null),
+            Filters.ne("locality.longitude", null),
+        )
+        if (withoutDistancesOnly) {
+            filters.add(Filters.exists(NEARBY_DISTANCES, false))
+        }
+        return mongoCollection
+            .find(
+                Filters.and(filters),
+                Document::class.java,
+                FindOptions().projection(
+                    Projections.fields(
+                        Projections.excludeId(),
+                        Projections.include("externalId", "locality.latitude", "locality.longitude"),
+                    ),
+                ),
+            )
+            .asFlow()
+            .map {
+                val locality = it.get("locality", Document::class.java)
+                ListingLocation(
+                    id = it.getString("externalId"),
+                    coordinates = Coordinates(
+                        (locality["latitude"] as Number).toDouble(),
+                        (locality["longitude"] as Number).toDouble(),
+                    ),
+                )
+            }
+            .toList()
+    }
+
+    // updatedAt stays untouched, as for coordinates
+    override suspend fun bulkUpdateNearbyDistances(distances: Map<String, Map<PlaceCategory, Int>>) {
+        if (distances.isEmpty()) {
+            return
+        }
+        mongoCollection
+            .bulkWrite(
+                distances.map { (id, meters) ->
+                    UpdateOneModel<ApartmentEntity>(
+                        Filters.eq("externalId", id),
+                        Updates.set(NEARBY_DISTANCES, Document(meters.mapKeys { (category) -> category.name })),
+                    )
+                },
+                BulkWriteOptions().ordered(false),
+            )
+            .awaitSuspending()
     }
 
     override suspend fun findWithoutCoordinates(buildingType: BuildingType, transactionType: TransactionType): List<Apartment> =
@@ -267,6 +320,7 @@ public class MongoClientApartmentRepository(
             filters.add(Filters.ne("locality.longitude", null))
         }
         updatedAfter?.let { filters.add(Filters.gte("updatedAt", it)) }
+        maxDistances.forEach { (category, meters) -> filters.add(Filters.lte("$NEARBY_DISTANCES.${category.name}", meters)) }
         return Filters.and(filters)
     }
 
@@ -557,5 +611,8 @@ public class MongoClientApartmentRepository(
     private companion object {
         const val MAX_BUILDING_SIZE = 10_000.0
         const val MAX_LAND_SIZE = 1_000_000.0
+
+        // only queried, never read back, so it isn't in ApartmentEntity: a new listing is stored without it until measured
+        const val NEARBY_DISTANCES = "nearbyDistances"
     }
 }

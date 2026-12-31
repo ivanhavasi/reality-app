@@ -26,11 +26,11 @@ internal class AdminJobServiceTest {
             },
         ),
     )
-    private val places = FakePlaceRepository()
+    private val places = fixture.places
     private val jobs = AdminJobService(
         fixture.service,
         portalLock,
-        PlaceImportService(FakePlacesClient(onePlaceInEveryCategory()), places).apply { pauseBetweenCategoriesMillis = 0 },
+        PlaceImportService(FakePlacesClient(onePlaceInEveryCategory()), places, fixture.distances).apply { pauseBetweenCategoriesMillis = 0 },
     )
 
     @AfterEach

@@ -3,7 +3,9 @@ package cz.havasi.reality.app.service.repository
 import cz.havasi.reality.app.model.Apartment
 import cz.havasi.reality.app.model.AreaPrice
 import cz.havasi.reality.app.model.BuildingType
+import cz.havasi.reality.app.model.ListingLocation
 import cz.havasi.reality.app.model.MarketStatistics
+import cz.havasi.reality.app.model.PlaceCategory
 import cz.havasi.reality.app.model.TransactionType
 import cz.havasi.reality.app.model.command.FindAreaPricesCommand
 import cz.havasi.reality.app.model.command.FindRealEstatesCommand
@@ -16,6 +18,10 @@ public interface ApartmentRepository {
     public suspend fun bulkUpdateApartmentWithDuplicate(apartments: List<UpdateApartmentWithDuplicateCommand>)
     // sets coordinates only where they are still missing; returns how many listings got them
     public suspend fun bulkUpdateLocations(apartments: List<Apartment>): Int
+    // listings with coordinates
+    public suspend fun findLocations(withoutDistancesOnly: Boolean): List<ListingLocation>
+    // meters to the nearest place of each category, by listing id
+    public suspend fun bulkUpdateNearbyDistances(distances: Map<String, Map<PlaceCategory, Int>>)
     public suspend fun findAll(command: FindRealEstatesCommand): List<Apartment>
     // in no particular order
     public suspend fun findByIds(ids: List<String>): List<Apartment>

@@ -30,6 +30,7 @@ public class RealEstateService(
     private val userNotificationService: UserNotificationService,
     @All private val realEstateProviders: MutableList<RealEstatesProvider>,
     private val addressLocator: AddressLocator,
+    private val listingDistanceService: ListingDistanceService,
 ) {
     // returns how many listings were saved, new ones plus copies attached from another portal
     public suspend fun fetchAndSaveRealEstate(
@@ -48,6 +49,7 @@ public class RealEstateService(
                 saved.addAndGet(fetchAndSaveApartmentsForProvider(it, buildingType, transactionType, landSubCategory))
             }
         }
+        listingDistanceService.fillMissing()
         return saved.get()
     }
 
@@ -92,6 +94,7 @@ public class RealEstateService(
             )
             onProgress(progress)
         }
+        listingDistanceService.fillMissing()
         return progress
     }
 

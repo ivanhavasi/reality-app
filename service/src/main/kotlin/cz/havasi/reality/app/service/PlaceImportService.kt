@@ -24,6 +24,7 @@ public class PlacesImportException(failed: List<PlaceCategory>) :
 public class PlaceImportService(
     private val placesClient: PlacesClient,
     private val placeRepository: PlaceRepository,
+    private val listingDistanceService: ListingDistanceService,
 ) {
     private val mutex = Mutex()
 
@@ -49,6 +50,7 @@ public class PlaceImportService(
             )
             onProgress(progress)
         }
+        if (progress.categoriesImported > 0) listingDistanceService.refreshAll()
         if (failed.isNotEmpty()) throw PlacesImportException(failed)
         progress
     }

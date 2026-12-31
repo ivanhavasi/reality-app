@@ -18,13 +18,14 @@ public class NearbyPlacesService(
     public suspend fun find(listing: Apartment): List<NearbyPlace> {
         val latitude = listing.locality.latitude ?: return emptyList()
         val longitude = listing.locality.longitude ?: return emptyList()
-        val center = Coordinates(latitude, longitude)
-        return coroutineScope {
-            PlaceCategory.entries
-                .map { category -> async { placeRepository.findNearest(category, center, MAX_DISTANCE_IN_METERS) } }
-                .awaitAll()
-                .filterNotNull()
-        }
+        return find(Coordinates(latitude, longitude))
+    }
+
+    public suspend fun find(center: Coordinates): List<NearbyPlace> = coroutineScope {
+        PlaceCategory.entries
+            .map { category -> async { placeRepository.findNearest(category, center, MAX_DISTANCE_IN_METERS) } }
+            .awaitAll()
+            .filterNotNull()
     }
 }
 

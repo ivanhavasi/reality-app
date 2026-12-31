@@ -2,6 +2,7 @@ package cz.havasi.reality.app.service
 
 import cz.havasi.reality.app.model.PlaceCategory
 import cz.havasi.reality.app.model.PlacesImportProgress
+import cz.havasi.reality.app.model.type.ProviderType
 import cz.havasi.reality.app.service.util.distanceInMetersTo
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
@@ -11,9 +12,11 @@ import kotlin.test.assertTrue
 
 internal class PlaceImportServiceTest {
     private val repository = FakePlaceRepository()
+    private val listings = FakeApartmentRepository()
     private val everyCategory = onePlaceInEveryCategory()
 
-    private fun service(client: FakePlacesClient) = PlaceImportService(client, repository)
+    private fun service(client: FakePlacesClient) =
+        PlaceImportService(client, repository, ListingDistanceService(listings, NearbyPlacesService(repository)))
 
     @Test
     fun `every category is imported and progress reported`() = runTest {
@@ -60,5 +63,19 @@ internal class PlaceImportServiceTest {
         assertEquals("Import failed for TRAM, CINEMA, the other categories were updated", error.message)
         assertEquals(previousTrams, repository.stored[PlaceCategory.TRAM])
         assertEquals(PlaceCategory.entries.toSet() - PlaceCategory.CINEMA, repository.stored.keys)
+    }
+
+    @Test
+    fun `stored distances are measured again, also when some category failed`() = runTest {
+        listings.stored += apartment("listing", ProviderType.SREALITY, 60.0, 8_000_000.0).let {
+            it.copy(locality = it.locality.copy(latitude = 50.07, longitude = 14.43))
+        }
+        listings.nearbyDistances["listing"] = mapOf(PlaceCategory.TRAIN to 5_000)
+
+        assertFailsWith<PlacesImportException> { service(FakePlacesClient(everyCategory - PlaceCategory.CINEMA)).importAll() }
+
+        val distances = listings.nearbyDistances.getValue("listing")
+        assertEquals(0, distances[PlaceCategory.TRAIN])
+        assertEquals(PlaceCategory.entries.toSet() - PlaceCategory.CINEMA, distances.keys)
     }
 }

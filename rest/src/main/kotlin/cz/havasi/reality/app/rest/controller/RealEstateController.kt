@@ -4,6 +4,7 @@ import cz.havasi.reality.app.model.Apartment
 import cz.havasi.reality.app.model.AreaPriceComparison
 import cz.havasi.reality.app.model.BuildingType
 import cz.havasi.reality.app.model.NearbyPlace
+import cz.havasi.reality.app.model.PlaceCategory
 import cz.havasi.reality.app.model.TransactionType
 import cz.havasi.reality.app.model.command.FindRealEstatesCommand
 import cz.havasi.reality.app.model.type.LandSubCategory
@@ -67,6 +68,7 @@ internal open class RealEstateController(
         @DefaultValue("1000000000") @QueryParam("priceMax") priceMax: Int,
         @QueryParam("search") searchString: String? = null,
         @QueryParam("subCategory") subCategories: List<String>,
+        @QueryParam("near") near: List<String>,
     ): RestResponse<List<Apartment>> =
         realEstateService.findRealEstates(
             findCommand(
@@ -76,6 +78,7 @@ internal open class RealEstateController(
                     limit = limit.coerceIn(10, 20),
                     sortDirection = sortDirection.toSortDirection(),
                 ),
+                maxDistances = near.toMaxDistances(),
             ),
         )
             .wrapToOk()
@@ -95,6 +98,7 @@ internal open class RealEstateController(
         @DefaultValue("1000000000") @QueryParam("priceMax") priceMax: Int,
         @QueryParam("search") searchString: String? = null,
         @QueryParam("subCategory") subCategories: List<String>,
+        @QueryParam("near") near: List<String>,
         @QueryParam("updatedWithin") updatedWithin: String? = null,
     ): RestResponse<List<RealEstateMapPoint>> =
         realEstateService.findRealEstates(
@@ -106,6 +110,7 @@ internal open class RealEstateController(
                 ),
                 withCoordinates = true,
                 updatedAfter = updatedWithin?.toUpdatedAfter(),
+                maxDistances = near.toMaxDistances(),
             ),
         )
             .map { it.toMapPoint() }
@@ -146,6 +151,7 @@ internal open class RealEstateController(
         paging: Paging,
         withCoordinates: Boolean = false,
         updatedAfter: OffsetDateTime? = null,
+        maxDistances: Map<PlaceCategory, Int>,
     ) = FindRealEstatesCommand(
         searchString,
         transaction.toTransactionType(),
@@ -158,6 +164,7 @@ internal open class RealEstateController(
         subCategories,
         withCoordinates,
         updatedAfter,
+        maxDistances,
     )
 
     // an unfiltered land fetch can't be classified (Bezrealitky never reveals the subtype), and phase 1 scrapes building plots only
@@ -198,6 +205,16 @@ internal open class RealEstateController(
             "YEAR" -> now.minusYears(1)
             else -> throw BadRequestException("Unknown updatedWithin $this")
         }
+    }
+
+    // "TRAIN:500": at most 500 m from the nearest train station
+    private fun List<String>.toMaxDistances(): Map<PlaceCategory, Int> = associate { value ->
+        val category = PlaceCategory.entries.firstOrNull { it.name == value.substringBefore(':') }
+        val meters = value.substringAfter(':', "").toIntOrNull()
+        if (category == null || meters == null || meters <= 0) {
+            throw BadRequestException("near has to look like TRAIN:500, got $value")
+        }
+        category to meters
     }
 
     private companion object {
