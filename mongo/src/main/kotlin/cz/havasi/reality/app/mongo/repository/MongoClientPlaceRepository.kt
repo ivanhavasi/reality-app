@@ -15,11 +15,14 @@ import cz.havasi.reality.app.model.PlaceCategory
 import cz.havasi.reality.app.mongo.DatabaseNames.DB_NAME
 import cz.havasi.reality.app.mongo.DatabaseNames.PLACE_COLLECTION_NAME
 import cz.havasi.reality.app.service.repository.PlaceRepository
+import io.quarkus.mongodb.FindOptions
 import io.quarkus.mongodb.reactive.ReactiveMongoClient
 import io.smallrye.mutiny.coroutines.asFlow
 import io.smallrye.mutiny.coroutines.awaitSuspending
 import jakarta.enterprise.context.ApplicationScoped
 import kotlinx.coroutines.flow.firstOrNull
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.toList
 import org.bson.Document
 import java.util.Date
 import kotlin.math.roundToInt
@@ -45,6 +48,14 @@ internal class MongoClientPlaceRepository(
         mongoCollection.deleteMany(Filters.and(Filters.eq("category", category.name), Filters.lt("importedAt", importedAt)))
             .awaitSuspending()
     }
+
+    override suspend fun findPoints(category: PlaceCategory): List<Coordinates> =
+        mongoCollection
+            .find(Filters.eq("category", category.name), FindOptions().projection(Document("location", 1)))
+            .asFlow()
+            .map { it.get("location", Document::class.java).toPoints() }
+            .toList()
+            .flatten()
 
     override suspend fun findNearest(category: PlaceCategory, coordinates: Coordinates, maxDistanceInMeters: Int): NearbyPlace? =
         mongoCollection
@@ -89,6 +100,18 @@ internal class MongoClientPlaceRepository(
             .append("center", center.toGeoJsonPoint())
             .append("location", location)
             .append("importedAt", importedAt)
+    }
+
+    private fun Document.toPoints(): List<Coordinates> =
+        if (getString("type") == "MultiPoint") {
+            getList("coordinates", List::class.java).map { it.toCoordinates() }
+        } else {
+            listOf(getList("coordinates", Number::class.java).toCoordinates())
+        }
+
+    private fun List<*>.toCoordinates(): Coordinates {
+        val (longitude, latitude) = map { (it as Number).toDouble() }
+        return Coordinates(latitude, longitude)
     }
 
     private fun Coordinates.toGeoJsonPoint(): Document =

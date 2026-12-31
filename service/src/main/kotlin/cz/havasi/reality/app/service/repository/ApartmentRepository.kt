@@ -18,7 +18,7 @@ public interface ApartmentRepository {
     public suspend fun bulkUpdateApartmentWithDuplicate(apartments: List<UpdateApartmentWithDuplicateCommand>)
     // sets coordinates only where they are still missing; returns how many listings got them
     public suspend fun bulkUpdateLocations(apartments: List<Apartment>): Int
-    // listings with coordinates
+    // listings with coordinates, newest first
     public suspend fun findLocations(withoutDistancesOnly: Boolean): List<ListingLocation>
     // meters to the nearest place of each category, by listing id
     public suspend fun bulkUpdateNearbyDistances(distances: Map<String, Map<PlaceCategory, Int>>)

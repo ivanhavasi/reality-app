@@ -61,7 +61,10 @@ internal class NearFilterIT : AbstractIT() {
             listOf(ListingLocation("unmeasured", Coordinates(50.0755, 14.4378))),
             apartmentRepository.findLocations(withoutDistancesOnly = true),
         )
-        assertEquals(3, apartmentRepository.findLocations(withoutDistancesOnly = false).size)
+        assertEquals(
+            listOf("unmeasured", "near-train", "near-both"),
+            apartmentRepository.findLocations(withoutDistancesOnly = false).map { it.id },
+        )
         // stored outside the entity: it must still decode
         assertEquals("near-both", apartmentRepository.findByIdOrFingerprint("near-both", "").single().id)
     }

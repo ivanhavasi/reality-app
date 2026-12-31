@@ -68,4 +68,16 @@ internal class MongoClientPlaceRepositoryIT {
         assertEquals("New", places.findNearest(PlaceCategory.TRAM, listing, 10_000)?.name)
         assertEquals("Muzeum", places.findNearest(PlaceCategory.METRO, listing, 10_000)?.name)
     }
+
+    @Test
+    fun `points of a category are a park's whole outline and one point for other places`() = runTest {
+        val edge = (0..3).map { Coordinates(metersNorth(150), listing.longitude + it * 0.001) }
+        val center = Coordinates(metersNorth(1_000), listing.longitude)
+        places.replaceCategory(PlaceCategory.PARK, listOf(Place("way/3", PlaceCategory.PARK, "Park", center, outerRings = listOf(edge))))
+        places.replaceCategory(PlaceCategory.TRAM, listOf(Place("node/1", PlaceCategory.TRAM, "Tram", center)))
+
+        assertEquals(edge, places.findPoints(PlaceCategory.PARK))
+        assertEquals(listOf(center), places.findPoints(PlaceCategory.TRAM))
+        assertEquals(emptyList<Coordinates>(), places.findPoints(PlaceCategory.CINEMA))
+    }
 }

@@ -23,11 +23,11 @@ public class NearbyPlacesService(
 
     public suspend fun find(center: Coordinates): List<NearbyPlace> = coroutineScope {
         PlaceCategory.entries
-            .map { category -> async { placeRepository.findNearest(category, center, MAX_DISTANCE_IN_METERS) } }
+            .map { category -> async { placeRepository.findNearest(category, center, MAX_NEARBY_DISTANCE_IN_METERS) } }
             .awaitAll()
             .filterNotNull()
     }
 }
 
 // places are imported for Prague only: anything farther says nothing about a listing outside it
-private const val MAX_DISTANCE_IN_METERS = 10_000
+internal const val MAX_NEARBY_DISTANCE_IN_METERS = 10_000

@@ -41,5 +41,8 @@ public data class AdminJob(
     // places import
     val placeCategoriesImported: Int = 0,
     val placesImported: Int = 0,
+    // last step of every job: distances from listings to nearby places
+    val listingsToMeasure: Int = 0,
+    val listingsMeasured: Int = 0,
     val error: String? = null,
 )

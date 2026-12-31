@@ -3,6 +3,7 @@ package cz.havasi.reality.app.service.scheduler
 import cz.havasi.reality.app.model.BuildingType
 import cz.havasi.reality.app.model.TransactionType
 import cz.havasi.reality.app.model.type.LandSubCategory
+import cz.havasi.reality.app.service.ListingDistanceService
 import cz.havasi.reality.app.service.PortalLock
 import cz.havasi.reality.app.service.RealEstateService
 import io.quarkus.logging.Log
@@ -15,6 +16,7 @@ import kotlinx.coroutines.sync.withLock
 internal class RealityScheduler(
     private val realEstateService: RealEstateService,
     portalLock: PortalLock,
+    private val listingDistanceService: ListingDistanceService,
 ) {
     // shared with admin jobs: everything that hits the portals runs one at a time
     private val fetchMutex = portalLock.mutex
@@ -29,6 +31,7 @@ internal class RealityScheduler(
             waitForRandomInterval(120)
             fetch(BuildingType.APARTMENT, TransactionType.RENT)
         }
+        listingDistanceService.fillMissing()
         Log.info("Scheduled task finished")
     }
 
@@ -42,6 +45,7 @@ internal class RealityScheduler(
         fetchMutex.withLock {
             fetch(BuildingType.LAND, TransactionType.SALE, LandSubCategory.BUILDING_PLOT)
         }
+        listingDistanceService.fillMissing()
         Log.info("Scheduled land task finished")
     }
 
@@ -53,6 +57,7 @@ internal class RealityScheduler(
         fetchMutex.withLock {
             fetch(BuildingType.HOUSE, TransactionType.SALE)
         }
+        listingDistanceService.fillMissing()
         Log.info("Scheduled house task finished")
     }
 

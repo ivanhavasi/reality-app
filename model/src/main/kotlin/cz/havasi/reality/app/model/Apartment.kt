@@ -2,6 +2,7 @@ package cz.havasi.reality.app.model
 
 import cz.havasi.reality.app.model.type.ProviderType
 import io.quarkus.runtime.annotations.RegisterForReflection
+import java.time.OffsetDateTime
 
 @RegisterForReflection(registerFullHierarchy = true)
 public data class Apartment(
@@ -22,6 +23,7 @@ public data class Apartment(
     val description: String? = null,
     val provider: ProviderType = ProviderType.UNKNOWN,
     val duplicates: List<ApartmentDuplicate> = listOf(),
+    val createdAt: OffsetDateTime? = null, // null until stored
 )
 
 @RegisterForReflection
@@ -32,6 +34,7 @@ public data class ApartmentDuplicate(
     val images: List<String> = emptyList(),
     val provider: ProviderType = ProviderType.UNKNOWN,
     val id: String? = null,
+    val foundAt: OffsetDateTime? = null, // null until stored, and for some older ones
 )
 
 @RegisterForReflection

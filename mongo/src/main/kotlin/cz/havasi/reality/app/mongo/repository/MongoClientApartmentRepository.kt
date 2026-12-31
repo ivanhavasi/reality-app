@@ -89,14 +89,15 @@ public class MongoClientApartmentRepository(
         }
 
     override suspend fun bulkUpdateApartmentWithDuplicate(apartmentsWithDuplicates: List<UpdateApartmentWithDuplicateCommand>) {
+        val now = OffsetDateTime.now(UTC)
         val bulkUpdates = apartmentsWithDuplicates.map {
             UpdateOneModel<ApartmentEntity>(
                 Filters.eq("externalId", it.apartment.id),
                 Updates.combine(
                     Updates.set("locality.latitude", it.apartment.locality.latitude),
                     Updates.set("locality.longitude", it.apartment.locality.longitude),
-                    Updates.push("duplicates", it.duplicate.toEntity()),
-                    Updates.set("updatedAt", OffsetDateTime.now(UTC)),
+                    Updates.push("duplicates", it.duplicate.toEntity().copy(foundAt = now)),
+                    Updates.set("updatedAt", now),
                 ),
             )
         }
@@ -161,7 +162,7 @@ public class MongoClientApartmentRepository(
                         Projections.excludeId(),
                         Projections.include("externalId", "locality.latitude", "locality.longitude"),
                     ),
-                ),
+                ).sort(Document("updatedAt", -1)),
             )
             .asFlow()
             .map {
@@ -343,6 +344,7 @@ public class MongoClientApartmentRepository(
             description = description,
             provider = ProviderType.valueOf(provider.name),
             duplicates = duplicates.map { it.toModel() },
+            createdAt = createdAt,
         )
 
     private fun ApartmentDuplicateEntity.toModel() =
@@ -353,6 +355,7 @@ public class MongoClientApartmentRepository(
             images = images,
             provider = ProviderType.valueOf(provider.name),
             id = id,
+            foundAt = foundAt,
         )
 
     private fun LocalityEntity.toModel() =
@@ -397,6 +400,7 @@ public class MongoClientApartmentRepository(
             images = images,
             provider = ProviderTypeEntity.valueOf(provider.name),
             id = id,
+            foundAt = foundAt,
         )
 
     private fun Locality.toEntity() =

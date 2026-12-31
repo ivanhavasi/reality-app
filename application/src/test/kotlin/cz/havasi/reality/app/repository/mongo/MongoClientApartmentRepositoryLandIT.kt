@@ -82,6 +82,6 @@ internal class MongoClientApartmentRepositoryLandIT : AbstractIT() {
         val found = apartmentRepository.findByIdOrFingerprint("b1", "land-Prague-SALE-9999")
 
         assertEquals(listOf(plot.id), found.map { it.id })
-        assertEquals(listOf(duplicate), found.single().duplicates)
+        assertEquals(listOf(duplicate), found.single().duplicates.map { it.copy(foundAt = null) })
     }
 }

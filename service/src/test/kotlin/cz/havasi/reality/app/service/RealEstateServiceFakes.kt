@@ -146,6 +146,8 @@ internal fun apartment(
 internal class FakeApartmentRepository : ApartmentRepository {
     val stored = mutableListOf<Apartment>()
     val nearbyDistances = mutableMapOf<String, Map<PlaceCategory, Int>>()
+    // saving distances fails for a batch with this listing
+    var unsavableId: String? = null
 
     fun byId(id: String): Apartment? = stored.firstOrNull { it.id == id }
 
@@ -192,8 +194,10 @@ internal class FakeApartmentRepository : ApartmentRepository {
                 val longitude = apartment.locality.longitude ?: return@mapNotNull null
                 ListingLocation(apartment.id, Coordinates(latitude, longitude))
             }
+            .reversed()
 
     override suspend fun bulkUpdateNearbyDistances(distances: Map<String, Map<PlaceCategory, Int>>) {
+        if (unsavableId in distances) error("database down")
         nearbyDistances += distances
     }
 
@@ -327,7 +331,7 @@ internal class RealEstateServiceFixture(
 ) {
     val repository = FakeApartmentRepository()
     val places = FakePlaceRepository()
-    val distances = ListingDistanceService(repository, NearbyPlacesService(places))
+    val distances = ListingDistanceService(repository, places, NearbyPlacesService(places))
     val geocoder = FakeGeocodingClient(streets)
     private val emailEvents = RecordingEvent<HandleNotificationsEvent<EmailNotification>>()
     val service = RealEstateService(
@@ -340,7 +344,6 @@ internal class RealEstateServiceFixture(
         ),
         realEstateProviders = providers.toMutableList(),
         addressLocator = AddressLocator(geocoder, FakeGeocodingCache()),
-        listingDistanceService = distances,
     )
 
     val notifiedIds: List<String> get() = emailEvents.fired.map { it.apartment.id }

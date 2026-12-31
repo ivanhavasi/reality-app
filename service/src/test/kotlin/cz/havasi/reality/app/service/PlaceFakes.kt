@@ -30,13 +30,20 @@ internal class FakePlacesClient(
 // nearest by any point of the outline, like the 2dsphere index does for a MultiPoint
 internal class FakePlaceRepository : PlaceRepository {
     val stored = mutableMapOf<PlaceCategory, List<Place>>()
+    var lookups = 0
+    var onLookup: (Coordinates) -> Unit = {}
 
     override suspend fun replaceCategory(category: PlaceCategory, places: List<Place>) {
         stored[category] = places
     }
 
-    override suspend fun findNearest(category: PlaceCategory, coordinates: Coordinates, maxDistanceInMeters: Int): NearbyPlace? =
-        stored[category].orEmpty()
+    override suspend fun findPoints(category: PlaceCategory): List<Coordinates> =
+        stored[category].orEmpty().flatMap { place -> (place.outerRings + place.innerRings).flatten().ifEmpty { listOf(place.center) } }
+
+    override suspend fun findNearest(category: PlaceCategory, coordinates: Coordinates, maxDistanceInMeters: Int): NearbyPlace? {
+        lookups++
+        onLookup(coordinates)
+        return stored[category].orEmpty()
             .map { place ->
                 val points = (place.outerRings + place.innerRings).flatten().ifEmpty { listOf(place.center) }
                 place to points.minOf { coordinates.distanceInMetersTo(it) }
@@ -46,6 +53,7 @@ internal class FakePlaceRepository : PlaceRepository {
             ?.let { (place, distance) ->
                 NearbyPlace(category, place.name, distance.toInt(), place.center.latitude, place.center.longitude)
             }
+    }
 }
 
 // a park needs an outline to pass the size rule

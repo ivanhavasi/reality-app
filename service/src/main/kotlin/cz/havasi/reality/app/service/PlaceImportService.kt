@@ -50,7 +50,12 @@ public class PlaceImportService(
             )
             onProgress(progress)
         }
-        if (progress.categoriesImported > 0) listingDistanceService.refreshAll()
+        if (progress.categoriesImported > 0) {
+            listingDistanceService.refreshAll {
+                progress = progress.copy(distances = it)
+                onProgress(progress)
+            }
+        }
         if (failed.isNotEmpty()) throw PlacesImportException(failed)
         progress
     }

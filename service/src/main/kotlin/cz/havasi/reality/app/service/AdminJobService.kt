@@ -4,6 +4,7 @@ import cz.havasi.reality.app.model.AdminJob
 import cz.havasi.reality.app.model.AdminJobStatus
 import cz.havasi.reality.app.model.AdminJobType
 import cz.havasi.reality.app.model.BuildingType
+import cz.havasi.reality.app.model.DistancesProgress
 import cz.havasi.reality.app.model.TransactionType
 import cz.havasi.reality.app.model.type.LandSubCategory
 import cz.havasi.reality.app.service.util.ContextClassLoader
@@ -29,6 +30,7 @@ public class AdminJobService(
     private val realEstateService: RealEstateService,
     private val portalLock: PortalLock,
     private val placeImportService: PlaceImportService,
+    private val listingDistanceService: ListingDistanceService,
 ) {
     private val scope = CoroutineScope(
         SupervisorJob() + Dispatchers.IO + ContextClassLoader(AdminJobService::class.java.classLoader),
@@ -74,10 +76,12 @@ public class AdminJobService(
                 placeImportService.importAll { progress ->
                     update(job.id) {
                         it.copy(placeCategoriesImported = progress.categoriesImported, placesImported = progress.placesImported)
+                            .withDistances(progress.distances)
                     }
                 }
             } else {
                 portalLock.mutex.withLock { runOnPortals(job, job.buildingType!!, job.transactionType!!) }
+                listingDistanceService.fillMissing { progress -> update(job.id) { it.withDistances(progress) } }
             }
             update(job.id) { it.copy(status = AdminJobStatus.SUCCEEDED, finishedAt = now()) }
         } catch (e: Exception) {
@@ -112,6 +116,9 @@ public class AdminJobService(
             AdminJobType.IMPORT_PLACES -> error("The places import doesn't use the portals")
         }
     }
+
+    private fun AdminJob.withDistances(progress: DistancesProgress) =
+        copy(listingsToMeasure = progress.listingsToMeasure, listingsMeasured = progress.listingsMeasured)
 
     private fun update(id: String, change: (AdminJob) -> AdminJob) {
         synchronized(jobs) {

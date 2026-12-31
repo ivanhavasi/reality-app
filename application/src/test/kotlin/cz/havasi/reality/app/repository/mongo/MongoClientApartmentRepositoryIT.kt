@@ -18,6 +18,8 @@ import io.smallrye.mutiny.coroutines.awaitSuspending
 import kotlinx.coroutines.test.runTest
 import org.bson.types.ObjectId
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import java.time.OffsetDateTime
@@ -32,7 +34,8 @@ internal class MongoClientApartmentRepositoryIT : AbstractIT() {
 
         val findByBoth = apartmentRepository.findByIdOrFingerprint(apartment.id, apartment.fingerprint).firstOrNull()
 
-        assertEquals(apartment, findByBoth) { "Apartment with id $id was not saved into mongodb." }
+        assertEquals(apartment, findByBoth?.copy(createdAt = null)) { "Apartment with id $id was not saved into mongodb." }
+        assertNotNull(findByBoth?.createdAt)
     }
 
     @Test
@@ -87,7 +90,8 @@ internal class MongoClientApartmentRepositoryIT : AbstractIT() {
         val found = apartmentRepository.findByIdOrFingerprint(existingApartment.id, existingApartment.fingerprint).firstOrNull()
 
         assertEquals(1, found?.duplicates?.size)
-        assertEquals(duplicate, found?.duplicates?.get(0))
+        assertEquals(duplicate, found?.duplicates?.get(0)?.copy(foundAt = null))
+        assertFalse(found!!.duplicates[0].foundAt!!.isBefore(found.createdAt))
     }
 
     @Test

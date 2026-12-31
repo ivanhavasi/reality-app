@@ -44,4 +44,5 @@ public data class NearbyPlace(
 public data class PlacesImportProgress(
     val categoriesImported: Int = 0,
     val placesImported: Int = 0,
+    val distances: DistancesProgress = DistancesProgress(),
 )

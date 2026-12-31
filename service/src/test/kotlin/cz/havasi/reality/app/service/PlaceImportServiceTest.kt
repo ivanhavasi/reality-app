@@ -16,7 +16,7 @@ internal class PlaceImportServiceTest {
     private val everyCategory = onePlaceInEveryCategory()
 
     private fun service(client: FakePlacesClient) =
-        PlaceImportService(client, repository, ListingDistanceService(listings, NearbyPlacesService(repository)))
+        PlaceImportService(client, repository, ListingDistanceService(listings, repository, NearbyPlacesService(repository)))
 
     @Test
     fun `every category is imported and progress reported`() = runTest {

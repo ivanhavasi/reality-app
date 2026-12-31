@@ -31,6 +31,7 @@ internal class AdminJobServiceTest {
         fixture.service,
         portalLock,
         PlaceImportService(FakePlacesClient(onePlaceInEveryCategory()), places, fixture.distances).apply { pauseBetweenCategoriesMillis = 0 },
+        fixture.distances,
     )
 
     @AfterEach
@@ -91,5 +92,33 @@ internal class AdminJobServiceTest {
         assertEquals(12, finished.placeCategoriesImported)
         assertEquals(12, finished.placesImported)
         assertEquals(PlaceCategory.entries.toSet(), places.stored.keys)
+    }
+
+    @Test
+    fun `scrape measures distances only after it let go of the portals`() {
+        places.stored += onePlaceInEveryCategory()
+        val lockedDuringLookup = mutableSetOf<Boolean>()
+        places.onLookup = { synchronized(lockedDuringLookup) { lockedDuringLookup += portalLock.mutex.isLocked } }
+        val jobs = AdminJobService(
+            RealEstateServiceFixture(emptyList()).service,
+            portalLock,
+            PlaceImportService(FakePlacesClient(), places, fixture.distances),
+            fixture.distances,
+        )
+        fixture.repository.stored += apartment("located", SREALITY, 54.0, 8_000_000.0).let {
+            it.copy(locality = it.locality.copy(latitude = 50.07, longitude = 14.43))
+        }
+
+        val started = jobs.start(AdminJobType.SCRAPE, BuildingType.APARTMENT, TransactionType.SALE)
+        val finished = runBlocking {
+            withTimeout(15_000) {
+                while (jobs.recentJobs().first { it.id == started.id }.finishedAt == null) delay(20)
+                jobs.recentJobs().first { it.id == started.id }
+            }
+        }
+        jobs.shutdown()
+
+        assertEquals(setOf(false), lockedDuringLookup)
+        assertEquals(1 to 1, finished.listingsMeasured to finished.listingsToMeasure)
     }
 }
