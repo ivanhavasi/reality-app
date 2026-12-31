@@ -186,6 +186,14 @@ internal class FakeApartmentRepository : ApartmentRepository {
             index >= 0
         }
 
+    override suspend fun correct(apartment: Apartment): Boolean {
+        val index = stored.indexOfFirst { it.id == apartment.id }
+        if (index < 0) return false
+        stored[index] = apartment
+        nearbyDistances -= apartment.id
+        return true
+    }
+
     override suspend fun findLocations(withoutDistancesOnly: Boolean): List<ListingLocation> =
         stored
             .filterNot { withoutDistancesOnly && it.id in nearbyDistances }
@@ -334,6 +342,7 @@ internal class RealEstateServiceFixture(
     val distances = ListingDistanceService(repository, places, NearbyPlacesService(places))
     val geocoder = FakeGeocodingClient(streets)
     private val emailEvents = RecordingEvent<HandleNotificationsEvent<EmailNotification>>()
+    private val addressLocator = AddressLocator(geocoder, FakeGeocodingCache())
     val service = RealEstateService(
         apartmentRepository = repository,
         userNotificationService = UserNotificationService(
@@ -343,8 +352,9 @@ internal class RealEstateServiceFixture(
             RecordingEvent<HandleNotificationsEvent<DiscordWebhookNotification>>(),
         ),
         realEstateProviders = providers.toMutableList(),
-        addressLocator = AddressLocator(geocoder, FakeGeocodingCache()),
+        addressLocator = addressLocator,
     )
+    val corrections = ListingCorrectionService(repository, service, addressLocator, distances)
 
     val notifiedIds: List<String> get() = emailEvents.fired.map { it.apartment.id }
 }

@@ -18,6 +18,8 @@ public interface ApartmentRepository {
     public suspend fun bulkUpdateApartmentWithDuplicate(apartments: List<UpdateApartmentWithDuplicateCommand>)
     // sets coordinates only where they are still missing; returns how many listings got them
     public suspend fun bulkUpdateLocations(apartments: List<Apartment>): Int
+    // overwrites the editable fields and drops the stored distances to nearby places; false when it isn't stored
+    public suspend fun correct(apartment: Apartment): Boolean
     // listings with coordinates, newest first
     public suspend fun findLocations(withoutDistancesOnly: Boolean): List<ListingLocation>
     // meters to the nearest place of each category, by listing id

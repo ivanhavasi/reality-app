@@ -224,7 +224,8 @@ public class RealEstateService(
         val candidates = apartmentRepository.findByIdOrFingerprint(apartment.id, apartment.fingerprint)
             .map { pendingOriginals[it.id] ?: it }
 
-        return candidates.firstOrNull { it.id == apartment.id } ?: when (apartment.mainCategory) {
+        val sameListing = candidates.firstOrNull { it.id == apartment.id } ?: candidates.firstOrNull { it.wasCorrectedFrom(apartment) }
+        return sameListing ?: when (apartment.mainCategory) {
             // a known duplicate wins over a newer property with the same area
             BuildingType.LAND, BuildingType.HOUSE -> candidates.firstOrNull { apartment.id in it.duplicateIds() }
                 ?: candidates.firstOrNull { it.mainCategory == apartment.mainCategory && it.isSameRealEstateAs(apartment) }
@@ -235,10 +236,16 @@ public class RealEstateService(
     }
 
     private fun areApartmentsDuplicates(apartment: Apartment, originalApartment: Apartment?): Boolean =
-        originalApartment != null
-            && originalApartment.transactionType == apartment.transactionType
-            && originalApartment.mainCategory == apartment.mainCategory
-            && (apartment.id == originalApartment.id || originalApartment.isSameRealEstateAs(apartment))
+        originalApartment != null && (originalApartment.wasCorrectedFrom(apartment) || (
+            originalApartment.transactionType == apartment.transactionType
+                && originalApartment.mainCategory == apartment.mainCategory
+                && (apartment.id == originalApartment.id || originalApartment.isSameRealEstateAs(apartment))
+            ))
+
+    // the portal keeps sending the wrong address, size or type an admin has corrected: only ids can be trusted then,
+    // otherwise the listing would be stored again and its notifications sent
+    private fun Apartment.wasCorrectedFrom(listing: Apartment): Boolean =
+        correctedAt != null && (listing.id == id || listing.id in duplicateIds())
 
     private fun Apartment.isSameRealEstateAs(other: Apartment): Boolean =
         when (mainCategory) {
@@ -278,12 +285,19 @@ public class RealEstateService(
     }
 
     private fun shouldApartmentBeSavedAsDuplicate(duplicate: Apartment, originalApartment: Apartment): Boolean {
+        if (originalApartment.hasCorrectedPriceOf(duplicate)) return false
+
         val foundProviders = hashSetOf(originalApartment.provider) + originalApartment.duplicates.map { it.provider }
         var minPrice = originalApartment.duplicates.minOfOrNull { it.price } ?: originalApartment.price
         minPrice = minOf(minPrice, originalApartment.price)
 
         return (duplicate.price < minPrice || !foundProviders.contains(duplicate.provider))
     }
+
+    // the price an admin replaced, still shown on the portal, isn't a new lower price
+    private fun Apartment.hasCorrectedPriceOf(listing: Apartment): Boolean =
+        (provider == listing.provider && portalPrice == listing.price)
+            || duplicates.any { it.provider == listing.provider && it.portalPrice == listing.price }
 
     private suspend fun List<Apartment>.sendNotifications() = also {
         userNotificationService.sendUserNotificationsForApartments(this)

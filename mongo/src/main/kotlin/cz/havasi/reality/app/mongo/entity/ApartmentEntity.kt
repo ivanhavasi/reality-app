@@ -27,6 +27,8 @@ public data class ApartmentEntity(
     val duplicates: List<ApartmentDuplicateEntity> = listOf(),
     val createdAt: OffsetDateTime,
     val updatedAt: OffsetDateTime,
+    val portalPrice: Double? = null,
+    val correctedAt: OffsetDateTime? = null,
 )
 
 @RegisterForReflection
@@ -38,6 +40,7 @@ public data class ApartmentDuplicateEntity(
     val provider: ProviderTypeEntity = ProviderTypeEntity.UNKNOWN,
     val id: String? = null, // nullable: the codec ignores defaults, so documents stored before this field decode as null
     val foundAt: OffsetDateTime? = null,
+    val portalPrice: Double? = null,
 )
 
 @RegisterForReflection

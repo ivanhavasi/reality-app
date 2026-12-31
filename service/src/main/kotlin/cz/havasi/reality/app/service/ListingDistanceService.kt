@@ -42,6 +42,11 @@ public class ListingDistanceService(
         measure(withoutDistancesOnly = false, onProgress)
     }
 
+    // doesn't wait for a running bulk measurement: somebody is waiting for this one. If it fails, the next run picks it up
+    public suspend fun measure(listing: ListingLocation) {
+        lookUp(listOf(listing)).takeIf { it.isNotEmpty() }?.let { save(it) }
+    }
+
     private suspend fun measure(withoutDistancesOnly: Boolean, onProgress: (DistancesProgress) -> Unit) = oneAtATime.withLock {
         val listings = apartmentRepository.findLocations(withoutDistancesOnly)
         if (listings.isEmpty()) return@withLock

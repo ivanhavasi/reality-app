@@ -6,7 +6,9 @@ import cz.havasi.reality.app.model.BuildingType
 import cz.havasi.reality.app.model.NearbyPlace
 import cz.havasi.reality.app.model.PlaceCategory
 import cz.havasi.reality.app.model.TransactionType
+import cz.havasi.reality.app.model.command.CorrectListingCommand
 import cz.havasi.reality.app.model.command.FindRealEstatesCommand
+import cz.havasi.reality.app.model.type.HouseSubCategory
 import cz.havasi.reality.app.model.type.LandSubCategory
 import cz.havasi.reality.app.model.type.UserRole.Companion.ADMIN_ROLE
 import cz.havasi.reality.app.model.type.UserRole.Companion.USER_ROLE
@@ -17,18 +19,24 @@ import cz.havasi.reality.app.rest.controller.model.toMapPoint
 import cz.havasi.reality.app.rest.controller.util.wrapToNoContent
 import cz.havasi.reality.app.rest.controller.util.wrapToOk
 import cz.havasi.reality.app.service.AreaPriceService
+import cz.havasi.reality.app.service.ListingCorrectionService
 import cz.havasi.reality.app.service.NearbyPlacesService
 import cz.havasi.reality.app.service.RealEstateService
+import cz.havasi.reality.app.service.UnknownAddressException
 import jakarta.annotation.security.RolesAllowed
 import jakarta.ws.rs.BadRequestException
+import jakarta.ws.rs.Consumes
 import jakarta.ws.rs.DefaultValue
 import jakarta.ws.rs.GET
+import jakarta.ws.rs.NotFoundException
 import jakarta.ws.rs.POST
+import jakarta.ws.rs.PUT
 import jakarta.ws.rs.Path
 import jakarta.ws.rs.PathParam
 import jakarta.ws.rs.Produces
 import jakarta.ws.rs.QueryParam
 import jakarta.ws.rs.core.MediaType
+import jakarta.ws.rs.core.Response
 import org.jboss.resteasy.reactive.RestResponse
 import java.time.OffsetDateTime
 import java.time.ZoneOffset.UTC
@@ -39,6 +47,7 @@ internal open class RealEstateController(
     private val realEstateService: RealEstateService,
     private val areaPriceService: AreaPriceService,
     private val nearbyPlacesService: NearbyPlacesService,
+    private val listingCorrectionService: ListingCorrectionService,
 ) {
     @POST
     @RolesAllowed(ADMIN_ROLE)
@@ -123,6 +132,22 @@ internal open class RealEstateController(
         @PathParam("id") id: String,
     ): RestResponse<Apartment> = realEstateService.getById(id).wrapToOk()
 
+    @PUT
+    @RolesAllowed(ADMIN_ROLE)
+    @Path("/{id}")
+    @Consumes(MediaType.APPLICATION_JSON)
+    open suspend fun correctRealEstate(
+        @PathParam("id") id: String,
+        command: CorrectListingCommand,
+    ): RestResponse<Apartment> =
+        try {
+            listingCorrectionService.correct(id, command.normalized().also { it.validate() }).wrapToOk()
+        } catch (e: NoSuchElementException) {
+            throw NotFoundException(e.message)
+        } catch (e: UnknownAddressException) {
+            throw badRequest(e.message)
+        }
+
     // NOT SECURED EP, like the detail it belongs to; 204 when there are too few similar listings nearby
     @GET
     @Path("/{id}/area-price")
@@ -138,6 +163,48 @@ internal open class RealEstateController(
         @PathParam("id") id: String,
     ): RestResponse<List<NearbyPlace>> =
         nearbyPlacesService.find(realEstateService.getById(id)).wrapToOk()
+
+    private fun CorrectListingCommand.normalized() = copy(
+        name = name.trim(),
+        description = description.trimToNull(),
+        landSizeInM2 = landSizeInM2.takeIf { mainCategory == BuildingType.HOUSE },
+        subCategory = subCategory.trimToNull(),
+        locality = locality.copy(
+            city = locality.city.trim(),
+            district = locality.district.trimToNull(),
+            street = locality.street.trimToNull(),
+            streetNumber = locality.streetNumber.trimToNull(),
+        ),
+    )
+
+    private fun String?.trimToNull() = this?.trim()?.takeIf { it.isNotEmpty() }
+
+    private fun CorrectListingCommand.validate() {
+        val knownSubCategory = when (mainCategory) {
+            BuildingType.APARTMENT -> true
+            BuildingType.HOUSE -> subCategory == null || HouseSubCategory.fromValueOrNull(subCategory) != null
+            BuildingType.LAND -> subCategory == null || LandSubCategory.fromValueOrNull(subCategory) != null
+        }
+        val latitude = locality.latitude
+        val longitude = locality.longitude
+        when {
+            name.isEmpty() -> throw badRequest("Name is missing")
+            locality.city.isEmpty() -> throw badRequest("City is missing")
+            price < 0 || duplicatePrices.any { it < 0 } -> throw badRequest("Price can't be negative")
+            sizeInM2 <= 0 -> throw badRequest("Size has to be positive")
+            landSizeInM2?.let { it <= 0 } == true -> throw badRequest("Plot area has to be positive")
+            !knownSubCategory -> throw badRequest("Unknown type $subCategory")
+            (latitude == null) != (longitude == null) -> throw badRequest("Coordinates need both latitude and longitude")
+            latitude != null && latitude !in -90.0..90.0 || longitude != null && longitude !in -180.0..180.0 ->
+                throw badRequest("$latitude, $longitude is not a valid coordinate")
+        }
+    }
+
+    private fun badRequest(message: String?) =
+        BadRequestException(
+            message,
+            Response.status(Response.Status.BAD_REQUEST).type(MediaType.APPLICATION_JSON).entity(mapOf("message" to message)).build(),
+        )
 
     private fun findCommand(
         searchString: String?,

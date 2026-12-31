@@ -24,6 +24,8 @@ public data class Apartment(
     val provider: ProviderType = ProviderType.UNKNOWN,
     val duplicates: List<ApartmentDuplicate> = listOf(),
     val createdAt: OffsetDateTime? = null, // null until stored
+    val portalPrice: Double? = null, // what the portal says, when an admin corrected the price
+    val correctedAt: OffsetDateTime? = null, // last edited by an admin
 )
 
 @RegisterForReflection
@@ -35,6 +37,7 @@ public data class ApartmentDuplicate(
     val provider: ProviderType = ProviderType.UNKNOWN,
     val id: String? = null,
     val foundAt: OffsetDateTime? = null, // null until stored, and for some older ones
+    val portalPrice: Double? = null, // as in Apartment
 )
 
 @RegisterForReflection

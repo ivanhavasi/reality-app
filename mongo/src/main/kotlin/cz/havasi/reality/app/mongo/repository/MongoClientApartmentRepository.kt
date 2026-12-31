@@ -145,6 +145,37 @@ public class MongoClientApartmentRepository(
         }
     }
 
+    // updatedAt stays untouched: a correction isn't news about the listing. Copies are set by index, so one a scrape
+    // adds at the same moment isn't lost
+    override suspend fun correct(apartment: Apartment): Boolean {
+        val updates = listOf(
+            Updates.set("fingerprint", apartment.fingerprint),
+            Updates.set("name", apartment.name),
+            Updates.set("description", apartment.description),
+            Updates.set("price", apartment.price),
+            Updates.set("pricePerM2", apartment.pricePerM2),
+            Updates.set("portalPrice", apartment.portalPrice),
+            Updates.set("sizeInM2", apartment.sizeInM2),
+            Updates.set("landSizeInM2", apartment.landSizeInM2),
+            Updates.set("mainCategory", apartment.mainCategory.name),
+            Updates.set("subCategory", apartment.subCategory),
+            Updates.set("transactionType", apartment.transactionType.name),
+            Updates.set("locality", apartment.locality.toEntity()),
+            Updates.set("correctedAt", apartment.correctedAt),
+            Updates.unset(NEARBY_DISTANCES),
+        ) + apartment.duplicates.flatMapIndexed { index, duplicate ->
+            listOf(
+                Updates.set("duplicates.$index.price", duplicate.price),
+                Updates.set("duplicates.$index.pricePerM2", duplicate.pricePerM2),
+                Updates.set("duplicates.$index.portalPrice", duplicate.portalPrice),
+            )
+        }
+        return mongoCollection
+            .updateOne(Filters.eq("externalId", apartment.id), Updates.combine(updates))
+            .awaitSuspending()
+            .matchedCount > 0
+    }
+
     override suspend fun findLocations(withoutDistancesOnly: Boolean): List<ListingLocation> {
         val filters = mutableListOf(
             Filters.ne("locality.latitude", null),
@@ -345,6 +376,8 @@ public class MongoClientApartmentRepository(
             provider = ProviderType.valueOf(provider.name),
             duplicates = duplicates.map { it.toModel() },
             createdAt = createdAt,
+            portalPrice = portalPrice,
+            correctedAt = correctedAt,
         )
 
     private fun ApartmentDuplicateEntity.toModel() =
@@ -356,6 +389,7 @@ public class MongoClientApartmentRepository(
             provider = ProviderType.valueOf(provider.name),
             id = id,
             foundAt = foundAt,
+            portalPrice = portalPrice,
         )
 
     private fun LocalityEntity.toModel() =
@@ -390,6 +424,8 @@ public class MongoClientApartmentRepository(
             duplicates = duplicates.map { it.toEntity() },
             createdAt = OffsetDateTime.now(UTC),
             updatedAt = OffsetDateTime.now(UTC),
+            portalPrice = portalPrice,
+            correctedAt = correctedAt,
         )
 
     private fun ApartmentDuplicate.toEntity() =
@@ -401,6 +437,7 @@ public class MongoClientApartmentRepository(
             provider = ProviderTypeEntity.valueOf(provider.name),
             id = id,
             foundAt = foundAt,
+            portalPrice = portalPrice,
         )
 
     private fun Locality.toEntity() =
